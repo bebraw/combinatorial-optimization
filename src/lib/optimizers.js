@@ -435,3 +435,324 @@ export function optimizeLayout(preset, weights) {
     explored,
   };
 }
+
+function associationLookup(associations) {
+  return new Map(
+    associations.map((association) => [
+      [association.left, association.right].sort().join("|"),
+      association.weight,
+    ]),
+  );
+}
+
+function similarityBetween(associationMap, leftId, rightId) {
+  if (leftId === rightId) {
+    return 1;
+  }
+  return associationMap.get([leftId, rightId].sort().join("|")) ?? 0.1;
+}
+
+function buildSlotDescriptors(structure) {
+  const slots = [];
+  for (let tab = 0; tab < structure.tabs; tab += 1) {
+    for (let group = 0; group < structure.groupsPerTab; group += 1) {
+      for (let position = 0; position < structure.slotsPerGroup; position += 1) {
+        slots.push({ tab, group, position });
+      }
+    }
+  }
+  return slots;
+}
+
+function buildForagingHierarchy(assignment, slotDescriptors, commandById, structure) {
+  const tabs = Array.from({ length: structure.tabs }, (_, tabIndex) => ({
+    tabIndex,
+    groups: Array.from({ length: structure.groupsPerTab }, (_, groupIndex) => ({
+      tabIndex,
+      groupIndex,
+      commands: [],
+    })),
+  }));
+  const positions = new Map();
+
+  assignment.forEach((itemId, index) => {
+    if (itemId === "__empty__") {
+      return;
+    }
+    const slot = slotDescriptors[index];
+    const command = commandById.get(itemId);
+    tabs[slot.tab].groups[slot.group].commands.push(command);
+    positions.set(itemId, slot);
+  });
+
+  return { tabs, positions };
+}
+
+function isValidForagingHierarchy(tabs) {
+  let seenEmptyTab = false;
+  for (const tab of tabs) {
+    const nonEmptyGroups = tab.groups.filter((group) => group.commands.length > 0);
+    if (nonEmptyGroups.length === 0) {
+      seenEmptyTab = true;
+      continue;
+    }
+    if (seenEmptyTab) {
+      return false;
+    }
+
+    let seenEmptyGroup = false;
+    for (const group of tab.groups) {
+      if (group.commands.length === 0) {
+        seenEmptyGroup = true;
+        continue;
+      }
+      if (seenEmptyGroup) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function firstCommandInTab(tab) {
+  for (const group of tab.groups) {
+    if (group.commands.length > 0) {
+      return group.commands[0];
+    }
+  }
+  return null;
+}
+
+export function optimizeForagingMenu(preset, weights) {
+  const structure = preset.structure;
+  const slotDescriptors = buildSlotDescriptors(structure);
+  const emptyCount = slotDescriptors.length - preset.commands.length;
+  const counts = new Map(preset.commands.map((command) => [command.id, 1]));
+  counts.set("__empty__", emptyCount);
+  const commandById = new Map(preset.commands.map((command) => [command.id, command]));
+  const associationMap = associationLookup(preset.associations);
+  const best = [];
+  let explored = 0;
+
+  function evaluateAssignment(assignment) {
+    const hierarchy = buildForagingHierarchy(assignment, slotDescriptors, commandById, structure);
+    if (!isValidForagingHierarchy(hierarchy.tabs)) {
+      return;
+    }
+
+    explored += 1;
+    let navigation = 0;
+    let scent = 0;
+
+    hierarchy.tabs.forEach((tab) => {
+      const tabLead = firstCommandInTab(tab);
+      if (!tabLead) {
+        return;
+      }
+
+      tab.groups.forEach((group) => {
+        if (group.commands.length === 0) {
+          return;
+        }
+        const groupLead = group.commands[0];
+        group.commands.forEach((command, positionIndex) => {
+          navigation +=
+            command.frequency *
+            (0.85 + tab.tabIndex * 1.05 + group.groupIndex * 0.75 + positionIndex * 0.45);
+          scent +=
+            command.frequency *
+            ((1 - similarityBetween(associationMap, command.id, tabLead.id)) * 1.8 +
+              (1 - similarityBetween(associationMap, command.id, groupLead.id)) * 1.2);
+        });
+      });
+    });
+
+    let cohesion = 0;
+    for (let index = 0; index < preset.associations.length; index += 1) {
+      const association = preset.associations[index];
+      const left = hierarchy.positions.get(association.left);
+      const right = hierarchy.positions.get(association.right);
+      if (!left || !right) {
+        continue;
+      }
+      cohesion +=
+        association.weight *
+        (Math.abs(left.tab - right.tab) * 3 +
+          Math.abs(left.group - right.group) * 1.6 +
+          Math.abs(left.position - right.position) * 0.6);
+    }
+
+    const cost =
+      weights.navigation * navigation +
+      weights.scent * scent +
+      weights.cohesion * cohesion;
+
+    best.push({
+      cost,
+      tabs: hierarchy.tabs.map((tab) => ({
+        ...tab,
+        lead: firstCommandInTab(tab),
+      })),
+      components: {
+        navigation,
+        scent,
+        cohesion,
+      },
+    });
+    best.sort((left, right) => left.cost - right.cost);
+    best.splice(5);
+  }
+
+  function explore(depth, assignment) {
+    if (depth === slotDescriptors.length) {
+      evaluateAssignment(assignment);
+      return;
+    }
+
+    for (const [itemId, remaining] of counts.entries()) {
+      if (remaining === 0) {
+        continue;
+      }
+      counts.set(itemId, remaining - 1);
+      assignment.push(itemId);
+      explore(depth + 1, assignment);
+      assignment.pop();
+      counts.set(itemId, remaining);
+    }
+  }
+
+  explore(0, []);
+
+  return {
+    best: best[0],
+    alternatives: best.slice(1),
+    explored,
+  };
+}
+
+function rowBands(placements) {
+  const sorted = [...placements].sort((left, right) => left.y - right.y);
+  const rows = [];
+  for (const placement of sorted) {
+    const row = rows.find((candidate) => Math.abs(candidate.anchor - placement.y) < 0.35);
+    if (row) {
+      row.items.push(placement);
+    } else {
+      rows.push({ anchor: placement.y, items: [placement] });
+    }
+  }
+  return rows.map((row) => row.items.sort((left, right) => left.x - right.x));
+}
+
+function classifyResponsiveMode(placements) {
+  const rows = rowBands(placements);
+  if (rows.length <= 1) {
+    return "row";
+  }
+  if (rows.every((row) => row.length === 1)) {
+    return "column";
+  }
+  return "flow";
+}
+
+function visualOrder(placements) {
+  return rowBands(placements).flat().map((placement) => placement.id);
+}
+
+function chooseResponsiveRegime(regimes, width) {
+  const sorted = [...regimes].sort((left, right) => right.breakpoint - left.breakpoint);
+  let active = sorted[0];
+  for (const regime of sorted) {
+    if (width <= regime.breakpoint) {
+      active = regime;
+    }
+  }
+  return active;
+}
+
+export function inferResponsiveLayout(preset, width) {
+  const samples = [...preset.samples].sort((left, right) => right.width - left.width);
+  const baseSample = samples[0];
+  const elementById = new Map(preset.elements.map((element) => [element.id, element]));
+  const rules = [];
+
+  for (let index = 1; index < samples.length; index += 1) {
+    const previous = samples[index - 1];
+    const current = samples[index];
+    const previousIds = new Set(previous.placements.map((placement) => placement.id));
+    const currentIds = new Set(current.placements.map((placement) => placement.id));
+    const hidden = [...previousIds].filter((id) => !currentIds.has(id));
+    if (hidden.length > 0) {
+      rules.push({
+        type: "optional",
+        breakpoint: current.width,
+        description: `${hidden
+          .map((id) => elementById.get(id)?.name ?? id)
+          .join(", ")} becomes optional at ${current.width}px and below.`,
+      });
+    }
+
+    const previousMode = classifyResponsiveMode(previous.placements);
+    const currentMode = classifyResponsiveMode(current.placements);
+    if (previousMode !== currentMode) {
+      rules.push({
+        type: "mode",
+        breakpoint: current.width,
+        description: `Layout changes from ${previousMode} to ${currentMode} at ${current.width}px.`,
+      });
+    } else if (previousMode === "flow") {
+      rules.push({
+        type: "wrap",
+        breakpoint: current.width,
+        description: `Elements wrap differently at ${current.width}px while preserving visual order.`,
+      });
+    }
+  }
+
+  const regimes = samples.map((sample) => {
+    const mode = classifyResponsiveMode(sample.placements);
+    const rows = rowBands(sample.placements);
+    return {
+      breakpoint: sample.width,
+      sample,
+      mode,
+      rows,
+      visibleIds: visualOrder(sample.placements),
+      maxPerRow: Math.max(...rows.map((row) => row.length)),
+    };
+  });
+
+  const activeRegime = chooseResponsiveRegime(regimes, width);
+  const baseWidths = new Map(
+    baseSample.placements.map((placement) => [placement.id, placement.w]),
+  );
+  const visiblePlacements = activeRegime.visibleIds.map((id) =>
+    activeRegime.sample.placements.find((placement) => placement.id === id),
+  );
+  const maxRowWidth = Math.max(
+    ...visiblePlacements.map((placement) => placement.x + placement.w),
+    1,
+  );
+  const scale = Math.max(0.62, width / activeRegime.sample.width);
+  const predicted = visiblePlacements.map((placement) => ({
+    ...placement,
+    name: elementById.get(placement.id)?.name ?? placement.id,
+    scaledX: placement.x,
+    scaledY: placement.y,
+    scaledW:
+      ((baseWidths.get(placement.id) ?? placement.w) / maxRowWidth) * 100 * scale,
+  }));
+
+  return {
+    rules,
+    regimes,
+    baseOrder: visualOrder(baseSample.placements).map((id) => elementById.get(id)?.name ?? id),
+    activeRegime,
+    predicted,
+    summary: {
+      samplesAnalyzed: samples.length,
+      rulesInferred: rules.length,
+      breakpoints: samples.slice(1).map((sample) => sample.width),
+    },
+  };
+}

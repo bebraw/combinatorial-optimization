@@ -140,6 +140,40 @@ export const presets = {
       ],
     },
   ],
+  foragingMenu: [
+    {
+      id: "creative-suite-foraging",
+      name: "Creative Suite Hierarchical Menu",
+      description:
+        "A small tab-and-group menu instance inspired by foraging-based hierarchical menu optimization.",
+      weights: {
+        navigation: 0.55,
+        scent: 0.25,
+        cohesion: 0.2,
+      },
+      structure: {
+        tabs: 2,
+        groupsPerTab: 2,
+        slotsPerGroup: 2,
+      },
+      commands: [
+        { id: "open", name: "Open", frequency: 13 },
+        { id: "save", name: "Save", frequency: 16 },
+        { id: "export", name: "Export", frequency: 7 },
+        { id: "undo", name: "Undo", frequency: 15 },
+        { id: "redo", name: "Redo", frequency: 10 },
+        { id: "replace", name: "Replace", frequency: 8 },
+      ],
+      associations: [
+        { left: "open", right: "save", weight: 0.78 },
+        { left: "save", right: "export", weight: 0.82 },
+        { left: "undo", right: "redo", weight: 0.96 },
+        { left: "replace", right: "open", weight: 0.34 },
+        { left: "replace", right: "save", weight: 0.28 },
+        { left: "replace", right: "export", weight: 0.41 },
+      ],
+    },
+  ],
   layout: [
     {
       id: "analytics-layout",
@@ -172,6 +206,63 @@ export const presets = {
         { left: "filters", relation: "leftOf", right: "results", penalty: 18 },
         { left: "search", relation: "above", right: "results", penalty: 10 },
         { left: "results", relation: "leftOf", right: "details", penalty: 12 },
+      ],
+    },
+  ],
+  reverseOrc: [
+    {
+      id: "responsive-toolbar-samples",
+      name: "Responsive Toolbar Samples",
+      description:
+        "Infer responsive layout rules from sampled toolbar states across shrinking viewport widths.",
+      weights: {},
+      elements: [
+        { id: "logo", name: "Logo" },
+        { id: "search", name: "Search" },
+        { id: "filter", name: "Filters" },
+        { id: "share", name: "Share" },
+        { id: "help", name: "Help" },
+      ],
+      samples: [
+        {
+          width: 960,
+          placements: [
+            { id: "logo", x: 0, y: 0, w: 1.1, h: 1 },
+            { id: "search", x: 1.35, y: 0, w: 2.1, h: 1 },
+            { id: "filter", x: 3.75, y: 0, w: 1, h: 1 },
+            { id: "share", x: 5.05, y: 0, w: 1, h: 1 },
+            { id: "help", x: 6.35, y: 0, w: 0.95, h: 1 },
+          ],
+        },
+        {
+          width: 720,
+          placements: [
+            { id: "logo", x: 0, y: 0, w: 1.1, h: 1 },
+            { id: "search", x: 1.35, y: 0, w: 1.8, h: 1 },
+            { id: "filter", x: 3.45, y: 0, w: 1, h: 1 },
+            { id: "share", x: 4.75, y: 0, w: 1, h: 1 },
+            { id: "help", x: 6.05, y: 0, w: 0.95, h: 1 },
+          ],
+        },
+        {
+          width: 560,
+          placements: [
+            { id: "logo", x: 0, y: 0, w: 1.1, h: 1 },
+            { id: "search", x: 1.35, y: 0, w: 2.25, h: 1 },
+            { id: "filter", x: 0, y: 1.2, w: 1.1, h: 1 },
+            { id: "share", x: 1.35, y: 1.2, w: 1.1, h: 1 },
+            { id: "help", x: 2.7, y: 1.2, w: 1.1, h: 1 },
+          ],
+        },
+        {
+          width: 420,
+          placements: [
+            { id: "logo", x: 0, y: 0, w: 1, h: 1 },
+            { id: "search", x: 0, y: 1.2, w: 2.4, h: 1 },
+            { id: "filter", x: 0, y: 2.4, w: 1.15, h: 1 },
+            { id: "share", x: 1.35, y: 2.4, w: 1.15, h: 1 },
+          ],
+        },
       ],
     },
   ],

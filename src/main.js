@@ -1,7 +1,9 @@
 import "./style.css";
 import { presets } from "./data/presets.js";
 import {
+  inferResponsiveLayout,
   optimizeFunctionality,
+  optimizeForagingMenu,
   optimizeLabels,
   optimizeLayout,
   optimizeMenu,
@@ -25,10 +27,20 @@ const toolMeta = {
     short: "Linear and grid menus",
     note: "Paper Section VI-E: arrange commands to reduce access cost while keeping associated items nearby.",
   },
+  foragingMenu: {
+    title: "Foraging Menus",
+    short: "2021 hierarchical menu search",
+    note: "Related paper: Dayama et al., Foraging-based Optimization of Menu Systems, July 2021. This module adds hierarchical tabs and groups guided by information-scent heuristics.",
+  },
   layout: {
     title: "Grid Layout Optimization",
     short: "Wireframe search on a grid",
     note: "Paper Section VI-F: discretized rectangular placement with overlap constraints, proximity, and ordering goals.",
+  },
+  reverseOrc: {
+    title: "ReverseORC",
+    short: "2021 responsive rule inference",
+    note: "Related paper: Jiang et al., ReverseORC, CHI 2021. This module infers breakpoints, wrapping, and optional elements from sampled layouts.",
   },
 };
 
@@ -41,6 +53,7 @@ const state = {
     Object.entries(presets).map(([tool, items]) => [tool, { ...items[0].weights }]),
   ),
   menuMode: "linear",
+  previewWidth: 640,
 };
 
 function clamp(value) {
@@ -72,11 +85,28 @@ function activeResult() {
   if (tool === "menu") {
     return optimizeMenu(preset, weights, state.menuMode);
   }
-  return optimizeLayout(preset, weights);
+  if (tool === "foragingMenu") {
+    return optimizeForagingMenu(preset, weights);
+  }
+  if (tool === "layout") {
+    return optimizeLayout(preset, weights);
+  }
+  return inferResponsiveLayout(preset, state.previewWidth);
 }
 
 function renderWeightControls(tool, preset) {
-  return Object.entries(state.weights[tool])
+  const entries = Object.entries(state.weights[tool]);
+  if (entries.length === 0) {
+    return `
+      <div class="stat-card md:col-span-2 2xl:col-span-4">
+        <div class="text-sm leading-6 text-stone-300">
+          This module is inference-based, so there are no objective weights to tune.
+        </div>
+      </div>
+    `;
+  }
+
+  return entries
     .map(
       ([key, value]) => `
         <label class="stat-card flex flex-col gap-3">
@@ -110,7 +140,11 @@ function renderPresetSummary(tool, preset) {
         ? `${preset.commands.length} commands`
         : tool === "menu"
           ? `${preset.commands.length} commands`
-          : `${preset.elements.length} layout elements`;
+          : tool === "foragingMenu"
+            ? `${preset.commands.length} hierarchical commands`
+            : tool === "layout"
+              ? `${preset.elements.length} layout elements`
+              : `${preset.samples.length} sampled widths`;
 
   return `
     <div class="flex flex-wrap items-center gap-3">
@@ -279,10 +313,6 @@ function renderLabels(result) {
 function renderMenu(result, preset) {
   const modeLabel = state.menuMode === "linear" ? "Linear list" : `${preset.grid.cols}-column grid`;
   const bestOrdering = result.best.ordering;
-  const rows =
-    state.menuMode === "linear"
-      ? bestOrdering.length
-      : Math.ceil(bestOrdering.length / preset.grid.cols);
   const cols = state.menuMode === "linear" ? 1 : preset.grid.cols;
 
   return `
@@ -362,6 +392,130 @@ function renderMenu(result, preset) {
   `;
 }
 
+function renderForagingMenu(result) {
+  return `
+    <div class="grid gap-6 xl:grid-cols-[1fr_0.92fr]">
+      <section class="solution-card">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <p class="chip mb-3">Best hierarchical menu</p>
+            <h3 class="text-2xl font-semibold">${clamp(result.best.cost)} total cost</h3>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
+              This post-2020 addition uses a small exhaustive search over tabs, groups, and item order. The score mixes navigation effort, information scent from lead commands, and semantic cohesion.
+            </p>
+          </div>
+          <div class="stat-card text-right">
+            <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Feasible hierarchies</div>
+            <div class="mt-2 text-2xl font-semibold">${result.explored}</div>
+          </div>
+        </div>
+        <div class="mt-6 grid gap-4 lg:grid-cols-2">
+          ${result.best.tabs
+            .filter((tab) => tab.lead)
+            .map(
+              (tab) => `
+                <article class="rounded-3xl border border-white/8 bg-white/3 p-4">
+                  <div class="flex items-center justify-between gap-4">
+                    <h4 class="font-medium text-stone-100">Tab ${tab.tabIndex + 1}</h4>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">Lead ${tab.lead.name}</span>
+                  </div>
+                  <div class="mt-4 space-y-3">
+                    ${tab.groups
+                      .filter((group) => group.commands.length)
+                      .map(
+                        (group) => `
+                          <div class="rounded-2xl border border-white/8 bg-black/10 p-3">
+                            <div class="mb-2 text-xs uppercase tracking-[0.18em] text-stone-400">Group ${group.groupIndex + 1}</div>
+                            <div class="flex flex-wrap gap-2">
+                              ${group.commands
+                                .map(
+                                  (command) => `
+                                    <span class="feature-pill" data-selected="true">${command.name}</span>
+                                  `,
+                                )
+                                .join("")}
+                            </div>
+                          </div>
+                        `,
+                      )
+                      .join("")}
+                  </div>
+                </article>
+              `,
+            )
+            .join("")}
+        </div>
+        <div class="mt-6 grid gap-4 md:grid-cols-3">
+          ${Object.entries(result.best.components)
+            .map(
+              ([key, value]) => `
+                <div class="stat-card">
+                  <div class="text-xs uppercase tracking-[0.18em] text-stone-400">${titleCase(key)}</div>
+                  <div class="mt-2 text-2xl font-semibold">${clamp(value)}</div>
+                </div>
+              `,
+            )
+            .join("")}
+        </div>
+      </section>
+      <section class="solution-card">
+        <p class="chip mb-3">Alternative hierarchies</p>
+        <div class="space-y-4">
+          ${result.alternatives
+            .map(
+              (solution) => `
+                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+                  <div class="flex items-center justify-between gap-4">
+                    <h4 class="font-medium text-stone-100">${clamp(solution.cost)}</h4>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${solution.tabs.filter((tab) => tab.lead).length} tabs</span>
+                  </div>
+                  <p class="mt-3 text-sm text-stone-300">
+                    ${solution.tabs
+                      .filter((tab) => tab.lead)
+                      .map(
+                        (tab) =>
+                          `Tab ${tab.tabIndex + 1}: ${tab.groups
+                            .filter((group) => group.commands.length)
+                            .map((group) => `[${group.commands.map((command) => command.name).join(", ")}]`)
+                            .join(" ")}`,
+                      )
+                      .join(" · ")}
+                  </p>
+                </article>
+              `,
+            )
+            .join("")}
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function layoutPlacementStyle(placement) {
+  const columnStart = Math.floor(placement.x * 2) + 1;
+  const columnSpan = Math.max(2, Math.ceil(placement.w * 2));
+  const rowStart = Math.floor(placement.y * 1.8) + 1;
+  const rowSpan = Math.max(1, Math.ceil(placement.h));
+  return `grid-column: ${columnStart} / span ${columnSpan}; grid-row: ${rowStart} / span ${rowSpan};`;
+}
+
+function renderResponsiveCanvas(placements) {
+  return `
+    <div class="layout-grid" style="grid-template-columns: repeat(14, minmax(0, 1fr)); grid-auto-rows: minmax(56px, auto);">
+      ${placements
+        .map(
+          (placement) => `
+            <div class="layout-item" style="${layoutPlacementStyle(placement)}">
+              <span class="layout-mini">${placement.name ?? placement.id}</span>
+              <div class="text-base font-semibold">${placement.name ?? placement.id}</div>
+            </div>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 function renderLayout(result, preset) {
   return `
     <div class="grid gap-6 xl:grid-cols-[1fr_0.95fr]">
@@ -437,6 +591,99 @@ function renderLayout(result, preset) {
   `;
 }
 
+function renderReverseOrc(result, preset) {
+  return `
+    <div class="grid gap-6 xl:grid-cols-[1fr_0.95fr]">
+      <section class="solution-card">
+        <div class="flex flex-col gap-5">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="chip mb-3">Inferred responsive specification</p>
+              <h3 class="text-2xl font-semibold">${result.summary.rulesInferred} rules from ${result.summary.samplesAnalyzed} samples</h3>
+              <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
+                The inference engine compares sampled widths, detects visibility and structural changes, and reconstructs a lightweight responsive regime model.
+              </p>
+            </div>
+            <div class="stat-card text-right">
+              <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Preview width</div>
+              <div class="mt-2 text-2xl font-semibold">${state.previewWidth}px</div>
+            </div>
+          </div>
+          <label class="stat-card">
+            <div class="mb-3 flex items-center justify-between gap-4">
+              <span class="text-sm font-medium text-stone-100">Viewport preview</span>
+              <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${result.activeRegime.mode}</span>
+            </div>
+            <input
+              class="range-track w-full"
+              type="range"
+              min="360"
+              max="${preset.samples[0].width}"
+              step="10"
+              value="${state.previewWidth}"
+              data-action="preview-width"
+              aria-label="Responsive preview width"
+            />
+          </label>
+          ${renderResponsiveCanvas(result.predicted)}
+          <div class="grid gap-4 md:grid-cols-3">
+            <div class="stat-card">
+              <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Breakpoints</div>
+              <div class="mt-2 text-lg font-semibold">${result.summary.breakpoints.join(", ")} px</div>
+            </div>
+            <div class="stat-card">
+              <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Base order</div>
+              <div class="mt-2 text-sm leading-6 text-stone-200">${result.baseOrder.join(" → ")}</div>
+            </div>
+            <div class="stat-card">
+              <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Active regime</div>
+              <div class="mt-2 text-lg font-semibold">${result.activeRegime.mode}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="solution-card">
+        <p class="chip mb-3">Detected transitions</p>
+        <div class="space-y-4">
+          ${result.rules
+            .map(
+              (rule) => `
+                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+                  <div class="flex items-center justify-between gap-4">
+                    <h4 class="font-medium text-stone-100">${titleCase(rule.type)}</h4>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${rule.breakpoint}px</span>
+                  </div>
+                  <p class="mt-3 text-sm leading-6 text-stone-300">${rule.description}</p>
+                </article>
+              `,
+            )
+            .join("")}
+        </div>
+        <div class="mt-6 space-y-4">
+          ${preset.samples
+            .map(
+              (sample) => `
+                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+                  <div class="mb-3 flex items-center justify-between gap-4">
+                    <h4 class="font-medium text-stone-100">${sample.width}px sample</h4>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${sample.placements.length} visible</span>
+                  </div>
+                  ${renderResponsiveCanvas(
+                    sample.placements.map((placement) => ({
+                      ...placement,
+                      name: preset.elements.find((element) => element.id === placement.id)?.name ?? placement.id,
+                    })),
+                  )}
+                </article>
+              `,
+            )
+            .join("")}
+        </div>
+      </section>
+    </div>
+  `;
+}
+
 function renderActivePanel(tool, preset, result) {
   if (tool === "functionality") {
     return renderFunctionality(result, preset);
@@ -447,7 +694,13 @@ function renderActivePanel(tool, preset, result) {
   if (tool === "menu") {
     return renderMenu(result, preset);
   }
-  return renderLayout(result, preset);
+  if (tool === "foragingMenu") {
+    return renderForagingMenu(result, preset);
+  }
+  if (tool === "layout") {
+    return renderLayout(result, preset);
+  }
+  return renderReverseOrc(result, preset);
 }
 
 function render() {
@@ -465,7 +718,7 @@ function render() {
               Browser implementations of representative GUI design algorithms from the paper.
             </h1>
             <p class="mt-5 max-w-3xl text-base leading-7 text-stone-300 md:text-lg">
-              This demo translates a survey paper into a lightweight web app built with vanilla JavaScript, HTML, and Tailwind. Each module exposes one optimization problem family and solves a small instance directly in the browser.
+              This demo translates the 2020 survey and two related 2021 papers into a lightweight web app built with vanilla JavaScript, HTML, and Tailwind. Each module exposes one optimization or inference problem family and solves a small instance directly in the browser.
             </p>
           </div>
           <div class="grid gap-3 md:grid-cols-2">
@@ -490,7 +743,7 @@ function render() {
           <div class="mb-5">
             <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Algorithms</div>
             <p class="mt-2 text-sm leading-6 text-stone-300">
-              The paper is a survey, so this app implements four representative task families rather than every historical method it cites.
+              The 2020 paper is a survey, so the app implements representative task families from it and now also adds two newer follow-up papers with their own modules.
             </p>
           </div>
           <nav class="space-y-3">
@@ -556,10 +809,18 @@ function render() {
         </section>
       </section>
 
-      <footer class="mt-6 pb-4 text-sm text-stone-400">
-        Source paper:
+      <footer class="mt-6 pb-4 text-sm leading-7 text-stone-400">
+        Sources:
         <a class="subtle-link underline decoration-white/15 underline-offset-4" href="https://doi.org/10.1109/JPROC.2020.2969687" target="_blank" rel="noreferrer">
-          DOI 10.1109/JPROC.2020.2969687
+          2020 survey
+        </a>
+        ·
+        <a class="subtle-link underline decoration-white/15 underline-offset-4" href="https://doi.org/10.1016/j.ijhcs.2021.102624" target="_blank" rel="noreferrer">
+          Foraging-based menus, July 2021
+        </a>
+        ·
+        <a class="subtle-link underline decoration-white/15 underline-offset-4" href="https://doi.org/10.1145/3411764.3445043" target="_blank" rel="noreferrer">
+          ReverseORC, May 2021
         </a>
       </footer>
     </main>
@@ -599,6 +860,14 @@ function bindEvents() {
   if (menuMode) {
     menuMode.addEventListener("change", (event) => {
       state.menuMode = event.currentTarget.value;
+      render();
+    });
+  }
+
+  const previewWidth = app.querySelector("[data-action='preview-width']");
+  if (previewWidth) {
+    previewWidth.addEventListener("input", (event) => {
+      state.previewWidth = Number(event.currentTarget.value);
       render();
     });
   }
