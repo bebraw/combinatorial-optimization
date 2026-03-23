@@ -49,6 +49,9 @@ const state = {
   selectedPreset: Object.fromEntries(
     Object.entries(presets).map(([tool, items]) => [tool, items[0].id]),
   ),
+  selectedSolution: Object.fromEntries(
+    Object.entries(presets).map(([tool]) => [tool, 0]),
+  ),
   weights: Object.fromEntries(
     Object.entries(presets).map(([tool, items]) => [tool, { ...items[0].weights }]),
   ),
@@ -159,15 +162,41 @@ function renderPresetSummary(tool, preset) {
   `;
 }
 
+function getSolutionSelection(tool, result) {
+  const solutions = [result.best, ...result.alternatives].filter(Boolean);
+  const selectedIndex = Math.min(
+    state.selectedSolution[tool] ?? 0,
+    Math.max(0, solutions.length - 1),
+  );
+  return {
+    solutions,
+    selected: solutions[selectedIndex],
+    selectedIndex,
+  };
+}
+
+function renderSelectableSolutions(tool, selection, formatter) {
+  return selection.solutions
+    .map((solution, index) =>
+      formatter(solution, index, {
+        isSelected: index === selection.selectedIndex,
+        isBest: index === 0,
+      }),
+    )
+    .join("");
+}
+
 function renderFunctionality(result, preset) {
-  const selectedIds = result.best.selectedIds;
+  const selection = getSolutionSelection("functionality", result);
+  const active = selection.selected;
+  const selectedIds = active.selectedIds;
   return `
     <div class="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
       <section class="solution-card">
         <div class="flex items-start justify-between gap-4">
           <div>
-            <p class="chip mb-3">Best subset</p>
-            <h3 class="text-2xl font-semibold">${clamp(result.best.score)} weighted score</h3>
+            <p class="chip mb-3">Active subset</p>
+            <h3 class="text-2xl font-semibold">${clamp(active.score)} weighted score</h3>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
               This scalarized solution follows the paper’s multi-objective feature selection framing, with usefulness spillovers and dependency regret folded into the utility term.
             </p>
@@ -189,7 +218,7 @@ function renderFunctionality(result, preset) {
             .join("")}
         </div>
         <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          ${Object.entries(result.best.components)
+          ${Object.entries(active.components)
             .map(
               ([key, value]) => `
                 <div class="stat-card">
@@ -201,10 +230,10 @@ function renderFunctionality(result, preset) {
             .join("")}
         </div>
         ${
-          result.best.dependencies.length
+          active.dependencies.length
             ? `
               <div class="mt-6 rounded-2xl border border-amber-300/20 bg-amber-400/8 p-4 text-sm text-amber-100">
-                ${result.best.dependencies
+                ${active.dependencies
                   .map(
                     (dependency) =>
                       `${dependency.featureName} is selected without ${dependency.dependsOnName} (regret ${dependency.regret}).`,
@@ -216,21 +245,26 @@ function renderFunctionality(result, preset) {
         }
       </section>
       <section class="solution-card">
-        <p class="chip mb-3">Near-optimal alternatives</p>
+        <p class="chip mb-3">Choose candidate</p>
         <div class="space-y-4">
-          ${result.alternatives
-            .map(
-              (solution) => `
-                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+          ${renderSelectableSolutions(
+            "functionality",
+            selection,
+            (solution, index, meta) => `
+                <button
+                  class="w-full rounded-2xl border p-4 text-left transition ${meta.isSelected ? "border-amber-300/40 bg-amber-300/10" : "border-white/8 bg-white/3 hover:border-amber-300/30 hover:bg-amber-300/6"}"
+                  data-action="select-solution"
+                  data-tool="functionality"
+                  data-index="${index}"
+                >
                   <div class="flex items-center justify-between gap-4">
                     <h4 class="font-medium text-stone-100">${clamp(solution.score)}</h4>
-                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${solution.selected.length} features</span>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${meta.isSelected ? "current" : meta.isBest ? "best" : `alt ${index}`}</span>
                   </div>
                   <p class="mt-3 text-sm text-stone-300">${solution.selected.map((feature) => feature.name).join(", ")}</p>
-                </article>
+                </button>
               `,
-            )
-            .join("")}
+          )}
         </div>
       </section>
     </div>
@@ -238,13 +272,15 @@ function renderFunctionality(result, preset) {
 }
 
 function renderLabels(result) {
+  const selection = getSolutionSelection("labels", result);
+  const active = selection.selected;
   return `
     <div class="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
       <section class="solution-card">
         <div class="flex items-start justify-between gap-4">
           <div>
-            <p class="chip mb-3">Best naming system</p>
-            <h3 class="text-2xl font-semibold">${clamp(result.best.cost)} total cost</h3>
+            <p class="chip mb-3">Active naming system</p>
+            <h3 class="text-2xl font-semibold">${clamp(active.cost)} total cost</h3>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
               Lower is better. The browser solver exhaustively tests all label combinations and scores memorability, typing time, and cross-command consistency together.
             </p>
@@ -264,7 +300,7 @@ function renderLabels(result) {
               </tr>
             </thead>
             <tbody>
-              ${result.best.assignments
+              ${active.assignments
                 .map(
                   ({ command, label }) => `
                     <tr class="border-t border-white/8">
@@ -279,7 +315,7 @@ function renderLabels(result) {
           </table>
         </div>
         <div class="mt-6 grid gap-4 md:grid-cols-3">
-          ${Object.entries(result.best.components)
+          ${Object.entries(active.components)
             .map(
               ([key, value]) => `
                 <div class="stat-card">
@@ -292,23 +328,28 @@ function renderLabels(result) {
         </div>
       </section>
       <section class="solution-card">
-        <p class="chip mb-3">Close contenders</p>
+        <p class="chip mb-3">Choose candidate</p>
         <div class="space-y-4">
-          ${result.alternatives
-            .map(
-              (solution) => `
-                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+          ${renderSelectableSolutions(
+            "labels",
+            selection,
+            (solution, index, meta) => `
+                <button
+                  class="w-full rounded-2xl border p-4 text-left transition ${meta.isSelected ? "border-amber-300/40 bg-amber-300/10" : "border-white/8 bg-white/3 hover:border-amber-300/30 hover:bg-amber-300/6"}"
+                  data-action="select-solution"
+                  data-tool="labels"
+                  data-index="${index}"
+                >
                   <div class="flex items-center justify-between gap-4">
                     <h4 class="font-medium text-stone-100">${clamp(solution.cost)}</h4>
-                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${solution.assignments.length} labels</span>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${meta.isSelected ? "current" : meta.isBest ? "best" : `alt ${index}`}</span>
                   </div>
                   <p class="mt-3 text-sm text-stone-300">
                     ${solution.assignments.map(({ label }) => label.text).join(" / ")}
                   </p>
-                </article>
+                </button>
               `,
-            )
-            .join("")}
+          )}
         </div>
       </section>
     </div>
@@ -316,8 +357,10 @@ function renderLabels(result) {
 }
 
 function renderMenu(result, preset) {
+  const selection = getSolutionSelection("menu", result);
+  const active = selection.selected;
   const modeLabel = state.menuMode === "linear" ? "Linear list" : `${preset.grid.cols}-column grid`;
-  const bestOrdering = result.best.ordering;
+  const bestOrdering = active.ordering;
   const cols = state.menuMode === "linear" ? 1 : preset.grid.cols;
 
   return `
@@ -325,8 +368,8 @@ function renderMenu(result, preset) {
       <section class="solution-card">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p class="chip mb-3">Best ${modeLabel.toLowerCase()}</p>
-            <h3 class="text-2xl font-semibold">${clamp(result.best.cost)} total cost</h3>
+            <p class="chip mb-3">Active ${modeLabel.toLowerCase()}</p>
+            <h3 class="text-2xl font-semibold">${clamp(active.cost)} total cost</h3>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
               The objective combines access cost from the entry point with a grouping penalty for semantically related commands placed far apart.
             </p>
@@ -351,7 +394,7 @@ function renderMenu(result, preset) {
             .join("")}
         </div>
         <div class="mt-6 grid gap-4 md:grid-cols-2">
-          ${Object.entries(result.best.components)
+          ${Object.entries(active.components)
             .map(
               ([key, value]) => `
                 <div class="stat-card">
@@ -367,23 +410,28 @@ function renderMenu(result, preset) {
         </div>
       </section>
       <section class="solution-card">
-        <p class="chip mb-3">Alternative orderings</p>
+        <p class="chip mb-3">Choose candidate</p>
         <div class="space-y-4">
-          ${result.alternatives
-            .map(
-              (solution) => `
-                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+          ${renderSelectableSolutions(
+            "menu",
+            selection,
+            (solution, index, meta) => `
+                <button
+                  class="w-full rounded-2xl border p-4 text-left transition ${meta.isSelected ? "border-amber-300/40 bg-amber-300/10" : "border-white/8 bg-white/3 hover:border-amber-300/30 hover:bg-amber-300/6"}"
+                  data-action="select-solution"
+                  data-tool="menu"
+                  data-index="${index}"
+                >
                   <div class="flex items-center justify-between gap-4">
                     <h4 class="font-medium text-stone-100">${clamp(solution.cost)}</h4>
-                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${modeLabel}</span>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${meta.isSelected ? "current" : meta.isBest ? "best" : `alt ${index}`}</span>
                   </div>
                   <p class="mt-3 text-sm text-stone-300">
                     ${solution.ordering.map((command) => command.name).join(" → ")}
                   </p>
-                </article>
+                </button>
               `,
-            )
-            .join("")}
+          )}
         </div>
       </section>
     </div>
@@ -391,13 +439,15 @@ function renderMenu(result, preset) {
 }
 
 function renderForagingMenu(result) {
+  const selection = getSolutionSelection("foragingMenu", result);
+  const active = selection.selected;
   return `
     <div class="grid gap-6 xl:grid-cols-[1fr_0.92fr]">
       <section class="solution-card">
         <div class="flex items-start justify-between gap-4">
           <div>
-            <p class="chip mb-3">Best hierarchical menu</p>
-            <h3 class="text-2xl font-semibold">${clamp(result.best.cost)} total cost</h3>
+            <p class="chip mb-3">Active hierarchical menu</p>
+            <h3 class="text-2xl font-semibold">${clamp(active.cost)} total cost</h3>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
               This post-2020 addition uses a small exhaustive search over tabs, groups, and item order. The score mixes navigation effort, information scent from lead commands, and semantic cohesion.
             </p>
@@ -408,7 +458,7 @@ function renderForagingMenu(result) {
           </div>
         </div>
         <div class="mt-6 grid gap-4 lg:grid-cols-2">
-          ${result.best.tabs
+          ${active.tabs
             .filter((tab) => tab.lead)
             .map(
               (tab) => `
@@ -444,7 +494,7 @@ function renderForagingMenu(result) {
             .join("")}
         </div>
         <div class="mt-6 grid gap-4 md:grid-cols-3">
-          ${Object.entries(result.best.components)
+          ${Object.entries(active.components)
             .map(
               ([key, value]) => `
                 <div class="stat-card">
@@ -457,15 +507,21 @@ function renderForagingMenu(result) {
         </div>
       </section>
       <section class="solution-card">
-        <p class="chip mb-3">Alternative hierarchies</p>
+        <p class="chip mb-3">Choose candidate</p>
         <div class="space-y-4">
-          ${result.alternatives
-            .map(
-              (solution) => `
-                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+          ${renderSelectableSolutions(
+            "foragingMenu",
+            selection,
+            (solution, index, meta) => `
+                <button
+                  class="w-full rounded-2xl border p-4 text-left transition ${meta.isSelected ? "border-amber-300/40 bg-amber-300/10" : "border-white/8 bg-white/3 hover:border-amber-300/30 hover:bg-amber-300/6"}"
+                  data-action="select-solution"
+                  data-tool="foragingMenu"
+                  data-index="${index}"
+                >
                   <div class="flex items-center justify-between gap-4">
                     <h4 class="font-medium text-stone-100">${clamp(solution.cost)}</h4>
-                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${solution.tabs.filter((tab) => tab.lead).length} tabs</span>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${meta.isSelected ? "current" : meta.isBest ? "best" : `alt ${index}`}</span>
                   </div>
                   <p class="mt-3 text-sm text-stone-300">
                     ${solution.tabs
@@ -479,10 +535,9 @@ function renderForagingMenu(result) {
                       )
                       .join(" · ")}
                   </p>
-                </article>
+                </button>
               `,
-            )
-            .join("")}
+          )}
         </div>
       </section>
     </div>
@@ -578,13 +633,15 @@ function renderExtraControls(tool, preset) {
 }
 
 function renderLayout(result, preset) {
+  const selection = getSolutionSelection("layout", result);
+  const active = selection.selected;
   return `
     <div class="grid gap-6 xl:grid-cols-[1fr_0.95fr]">
       <section class="solution-card">
         <div class="flex items-start justify-between gap-4">
           <div>
-            <p class="chip mb-3">Best wireframe</p>
-            <h3 class="text-2xl font-semibold">${clamp(result.best.cost)} weighted cost</h3>
+            <p class="chip mb-3">Active wireframe</p>
+            <h3 class="text-2xl font-semibold">${clamp(active.cost)} weighted cost</h3>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-stone-300">
               This discretized search uses placement rectangles on a fixed grid, rejects overlap, and scores proximity, compactness, ordering, and alignment.
             </p>
@@ -598,7 +655,7 @@ function renderLayout(result, preset) {
           class="layout-grid mt-6"
           style="grid-template-columns: repeat(${preset.grid.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${preset.grid.rows}, minmax(72px, 1fr));"
         >
-          ${result.best.placements
+          ${active.placements
             .map(
               (placement) => `
                 <div
@@ -616,7 +673,7 @@ function renderLayout(result, preset) {
             .join("")}
         </div>
         <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          ${Object.entries(result.best.components)
+          ${Object.entries(active.components)
             .map(
               ([key, value]) => `
                 <div class="stat-card">
@@ -629,23 +686,28 @@ function renderLayout(result, preset) {
         </div>
       </section>
       <section class="solution-card">
-        <p class="chip mb-3">Alternative layouts</p>
+        <p class="chip mb-3">Choose candidate</p>
         <div class="space-y-4">
-          ${result.alternatives
-            .map(
-              (solution) => `
-                <article class="rounded-2xl border border-white/8 bg-white/3 p-4">
+          ${renderSelectableSolutions(
+            "layout",
+            selection,
+            (solution, index, meta) => `
+                <button
+                  class="w-full rounded-2xl border p-4 text-left transition ${meta.isSelected ? "border-amber-300/40 bg-amber-300/10" : "border-white/8 bg-white/3 hover:border-amber-300/30 hover:bg-amber-300/6"}"
+                  data-action="select-solution"
+                  data-tool="layout"
+                  data-index="${index}"
+                >
                   <div class="flex items-center justify-between gap-4">
                     <h4 class="font-medium text-stone-100">${clamp(solution.cost)}</h4>
-                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${solution.placements.length} blocks</span>
+                    <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${meta.isSelected ? "current" : meta.isBest ? "best" : `alt ${index}`}</span>
                   </div>
                   <p class="mt-3 text-sm text-stone-300">
                     ${solution.placements.map((placement) => `${placement.name}@${placement.x + 1},${placement.y + 1}`).join(" · ")}
                   </p>
-                </article>
+                </button>
               `,
-            )
-            .join("")}
+          )}
         </div>
       </section>
     </div>
@@ -888,6 +950,7 @@ function refreshActivePanel() {
   if (activePanel) {
     activePanel.innerHTML = renderActivePanel(tool, preset, result);
   }
+  bindActivePanelEvents();
 }
 
 function scheduleActivePanelRefresh() {
@@ -897,6 +960,15 @@ function scheduleActivePanelRefresh() {
   activePanelFrame = requestAnimationFrame(() => {
     activePanelFrame = 0;
     refreshActivePanel();
+  });
+}
+
+function bindActivePanelEvents() {
+  app.querySelectorAll("[data-action='select-solution']").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.selectedSolution[button.dataset.tool] = Number(button.dataset.index);
+      refreshActivePanel();
+    });
   });
 }
 
@@ -913,6 +985,7 @@ function bindEvents() {
       const tool = event.currentTarget.dataset.tool;
       const preset = presets[tool].find((item) => item.id === event.currentTarget.value);
       state.selectedPreset[tool] = event.currentTarget.value;
+      state.selectedSolution[tool] = 0;
       state.weights[tool] = { ...preset.weights };
       render();
     });
@@ -935,6 +1008,7 @@ function bindEvents() {
   if (menuMode) {
     menuMode.addEventListener("change", (event) => {
       state.menuMode = event.currentTarget.value;
+      state.selectedSolution.menu = 0;
       refreshActivePanel();
     });
   }
@@ -950,6 +1024,8 @@ function bindEvents() {
       scheduleActivePanelRefresh();
     });
   }
+
+  bindActivePanelEvents();
 }
 
 render();
