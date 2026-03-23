@@ -11,6 +11,55 @@ export const presets = {
         ease: 0.18,
         profit: 0.26,
       },
+      baseline: {
+        selectedIds: [
+          "save",
+          "autosave",
+          "cloud-sync",
+          "collaboration",
+          "templates",
+          "export-pdf",
+          "print",
+          "print-setup",
+        ],
+      },
+      story: {
+        intro:
+          "This scenario shows how optimization trims a bloated feature set into something that balances user value, implementation payoff, and dependency sanity.",
+        steps: [
+          {
+            title: "Define the problem",
+            body:
+              "We start from a naive product plan that ships every feature. That sounds generous, but it also hides dependency problems and negative business tradeoffs.",
+          },
+          {
+            title: "Inspect the baseline",
+            body:
+              "Compare the baseline against the optimized subset. The optimizer is allowed to remove features if they drag down the weighted objective.",
+          },
+          {
+            title: "Emphasize usefulness",
+            body:
+              "Push usefulness up and see how dependency-enabling features stay while weak stand-alone features fall away.",
+            weights: {
+              usefulness: 0.5,
+              satisfaction: 0.18,
+              ease: 0.12,
+              profit: 0.2,
+            },
+          },
+          {
+            title: "Look at the tradeoff frontier",
+            body:
+              "Near-optimal candidates show the space of reasonable product strategies, not just one answer. Click a nearby candidate to compare it against the best.",
+          },
+          {
+            title: "Explain the final choice",
+            body:
+              "The best subset usually wins because it preserves high-utility clusters while avoiding redundant or dependency-breaking features.",
+          },
+        ],
+      },
       features: [
         { id: "save", name: "Save", usefulness: 18, satisfaction: 9, ease: 10, profit: 8 },
         { id: "autosave", name: "Autosave", usefulness: 14, satisfaction: 8, ease: 9, profit: 7 },
@@ -48,6 +97,15 @@ export const presets = {
         memorability: 0.45,
         typing: 0.25,
         consistency: 0.3,
+      },
+      baseline: {
+        labelIdsByCommand: {
+          save: "save",
+          duplicate: "duplicate",
+          delete: "delete",
+          archive: "archive",
+          find: "find",
+        },
       },
       commands: [
         {
@@ -120,6 +178,9 @@ export const presets = {
         selection: 0.62,
         grouping: 0.38,
       },
+      baseline: {
+        ordering: ["save", "undo", "open", "find", "redo", "new", "replace", "export"],
+      },
       grid: { cols: 4 },
       commands: [
         { id: "new", name: "New", frequency: 8 },
@@ -151,6 +212,45 @@ export const presets = {
         scent: 0.25,
         cohesion: 0.2,
       },
+      baseline: {
+        assignment: ["save", "undo", "open", "find", "redo", "replace", "export", "__empty__"],
+      },
+      story: {
+        intro:
+          "Hierarchical menus are harder to explain than flat ones because ordering and grouping matter together. This story makes the information-scent idea visible.",
+        steps: [
+          {
+            title: "Start with a naive hierarchy",
+            body:
+              "The baseline fills groups in a simple sequential way. It ignores whether lead items actually tell the user what is inside each group.",
+          },
+          {
+            title: "Focus on navigation time",
+            body:
+              "Early slots and shallow groups become more valuable when navigation dominates.",
+            weights: {
+              navigation: 0.7,
+              scent: 0.15,
+              cohesion: 0.15,
+            },
+          },
+          {
+            title: "Focus on information scent",
+            body:
+              "Now the optimizer tries harder to make group-leading commands representative of the rest of the group.",
+            weights: {
+              navigation: 0.4,
+              scent: 0.4,
+              cohesion: 0.2,
+            },
+          },
+          {
+            title: "Compare close hierarchies",
+            body:
+              "Two menus can have similar total cost but teach very different grouping strategies. Use the comparison and search map to inspect that frontier.",
+          },
+        ],
+      },
       structure: {
         tabs: 2,
         groupsPerTab: 2,
@@ -181,18 +281,73 @@ export const presets = {
       description:
         "Search over a discretized CSS-grid canvas with overlap constraints, pairwise proximity, and relative placement rules.",
       weights: {
-        proximity: 0.5,
-        compactness: 0.2,
-        order: 0.2,
-        alignment: 0.1,
+        proximity: 0.38,
+        compactness: 0.14,
+        order: 0.16,
+        alignment: 0.08,
+        importance: 0.24,
+      },
+      baseline: {
+        placements: [
+          { id: "header", x: 0, y: 0, w: 4, h: 1 },
+          { id: "search", x: 0, y: 1, w: 2, h: 1 },
+          { id: "details", x: 2, y: 1, w: 2, h: 1 },
+          { id: "filters", x: 0, y: 2, w: 1, h: 2 },
+          { id: "results", x: 1, y: 2, w: 3, h: 2 },
+        ],
+      },
+      story: {
+        intro:
+          "This story is useful in class because the layout module makes objective conflicts highly visible: compactness, semantic proximity, reading order, edge alignment, and element importance all pull in slightly different directions.",
+        steps: [
+          {
+            title: "See the hand-authored baseline",
+            body:
+              "The baseline is plausible, but not optimized. It gives us something concrete to compare against when the algorithm starts moving blocks around.",
+          },
+          {
+            title: "Prioritize semantic proximity",
+            body:
+              "When proximity matters most, elements with stronger relationships are pulled together.",
+            weights: {
+              proximity: 0.55,
+              compactness: 0.1,
+              order: 0.12,
+              alignment: 0.08,
+              importance: 0.15,
+            },
+          },
+          {
+            title: "Prioritize importance and order",
+            body:
+              "Now the most important and top-of-flow elements are rewarded for being closer to the top-left and for respecting reading structure.",
+            weights: {
+              proximity: 0.24,
+              compactness: 0.12,
+              order: 0.22,
+              alignment: 0.06,
+              importance: 0.36,
+            },
+          },
+          {
+            title: "Edit the problem itself",
+            body:
+              "Change element importance, association strength, and order penalties to see how the optimization problem definition changes the output.",
+          },
+          {
+            title: "Read the frontier",
+            body:
+              "Use the search map to inspect how close candidates trade compactness against semantic grouping and ordering.",
+          },
+        ],
       },
       grid: { cols: 4, rows: 5 },
       elements: [
-        { id: "header", name: "Header", sizes: [{ w: 4, h: 1 }] },
-        { id: "search", name: "Search", sizes: [{ w: 2, h: 1 }] },
-        { id: "filters", name: "Filters", sizes: [{ w: 1, h: 2 }] },
-        { id: "results", name: "Results", sizes: [{ w: 3, h: 2 }] },
-        { id: "details", name: "Details", sizes: [{ w: 1, h: 2 }] },
+        { id: "header", name: "Header", importance: 0.72, sizes: [{ w: 4, h: 1 }] },
+        { id: "search", name: "Search", importance: 0.98, sizes: [{ w: 2, h: 1 }] },
+        { id: "filters", name: "Filters", importance: 0.74, sizes: [{ w: 1, h: 2 }] },
+        { id: "results", name: "Results", importance: 1.0, sizes: [{ w: 3, h: 2 }] },
+        { id: "details", name: "Details", importance: 0.62, sizes: [{ w: 1, h: 2 }] },
       ],
       associations: [
         { left: "header", right: "search", weight: 4 },
@@ -216,6 +371,9 @@ export const presets = {
       description:
         "Infer responsive layout rules from sampled toolbar states across shrinking viewport widths.",
       weights: {},
+      baseline: {
+        width: 960,
+      },
       elements: [
         { id: "logo", name: "Logo" },
         { id: "search", name: "Search" },

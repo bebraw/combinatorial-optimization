@@ -25,6 +25,14 @@ Plus two related follow-up papers:
 - Grid layout optimization
 - ReverseORC-inspired responsive layout inference
 
+## Teaching-first features
+
+- Explainability panels with objective breakdowns and notable tradeoffs
+- Baseline vs current vs best comparison views
+- Tradeoff maps for explored candidates
+- Guided story mode for curated presets
+- Editable layout problem inputs for importance, associations, and ordering penalties
+
 ## Run
 
 ```bash

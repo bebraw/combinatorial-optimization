@@ -134,6 +134,192 @@ body {
   color: rgba(255, 244, 233, 0.72);
 }
 
+.compare-pill {
+  @apply rounded-full border px-3 py-1.5 text-xs font-medium uppercase tracking-[0.14em];
+  border-color: rgba(255, 244, 233, 0.1);
+}
+
+.compare-pill[data-status="same"] {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+}
+
+.compare-pill[data-status="added"] {
+  background: rgba(93, 211, 158, 0.12);
+  border-color: rgba(93, 211, 158, 0.34);
+  color: #d7ffe8;
+}
+
+.compare-pill[data-status="removed"] {
+  background: rgba(255, 107, 107, 0.12);
+  border-color: rgba(255, 107, 107, 0.34);
+  color: #ffd7d7;
+}
+
+.compare-pill[data-status="missing"] {
+  background: rgba(255, 255, 255, 0.02);
+  color: rgba(255, 244, 233, 0.42);
+}
+
+.compare-pill[data-status="replaced"] {
+  background: rgba(244, 162, 97, 0.12);
+  border-color: rgba(244, 162, 97, 0.34);
+  color: #ffe3c6;
+}
+
+.compare-row {
+  @apply flex items-center justify-between gap-4 rounded-2xl border px-3 py-2 text-sm;
+  border-color: rgba(255, 244, 233, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.compare-row[data-status="replaced"] {
+  border-color: rgba(244, 162, 97, 0.34);
+  background: rgba(244, 162, 97, 0.08);
+}
+
+.comparison-card {
+  @apply rounded-3xl border p-5;
+  border-color: rgba(255, 244, 233, 0.08);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.02)),
+    rgba(15, 12, 10, 0.5);
+}
+
+.comparison-card[data-tone="current"] {
+  border-color: rgba(244, 162, 97, 0.28);
+}
+
+.comparison-card[data-tone="best"] {
+  border-color: rgba(93, 211, 158, 0.26);
+}
+
+.note-row {
+  @apply rounded-2xl border px-4 py-3 text-sm;
+  border-color: rgba(255, 244, 233, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.bar-track {
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, rgba(244, 162, 97, 0.9), rgba(255, 214, 165, 0.9));
+}
+
+.candidate-card {
+  @apply rounded-2xl border p-4 text-left transition;
+  border-color: rgba(255, 244, 233, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.candidate-card:hover {
+  border-color: rgba(244, 162, 97, 0.3);
+  background: rgba(244, 162, 97, 0.08);
+}
+
+.candidate-card-active {
+  border-color: rgba(244, 162, 97, 0.42);
+  background:
+    linear-gradient(135deg, rgba(244, 162, 97, 0.12), rgba(255, 214, 165, 0.04)),
+    rgba(255, 255, 255, 0.03);
+}
+
+.search-map {
+  position: relative;
+  min-height: 19rem;
+  margin-top: 1rem;
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 244, 233, 0.08);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.01)),
+    rgba(7, 6, 5, 0.55);
+  padding: 1rem;
+}
+
+.search-map::before,
+.search-map::after {
+  content: "";
+  position: absolute;
+  inset: 1rem;
+  border-radius: 1rem;
+  pointer-events: none;
+}
+
+.search-map::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 25% 25%;
+}
+
+.search-axis {
+  position: absolute;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 244, 233, 0.6);
+}
+
+.search-axis-x {
+  bottom: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.search-axis-y {
+  top: 50%;
+  left: -2.5rem;
+  transform: rotate(-90deg) translateX(-50%);
+  transform-origin: left top;
+}
+
+.search-point {
+  position: absolute;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin: -0.4rem 0 0 -0.4rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 244, 233, 0.18);
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.18);
+}
+
+.search-point[data-point="baseline"] {
+  background: rgba(255, 214, 165, 0.9);
+}
+
+.search-point[data-point="best"] {
+  background: rgba(93, 211, 158, 0.92);
+}
+
+.search-point[data-point="active"] {
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  background: rgba(244, 162, 97, 1);
+}
+
+.timeline-row {
+  @apply flex items-start gap-4 rounded-2xl border p-4;
+  border-color: rgba(255, 244, 233, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.timeline-badge {
+  @apply inline-flex min-w-20 items-center justify-center rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-[0.16em];
+  border-color: rgba(244, 162, 97, 0.32);
+  color: #ffe3c6;
+  background: rgba(244, 162, 97, 0.12);
+}
+
 .subtle-link {
   color: var(--accent-soft);
 }
