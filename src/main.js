@@ -56,6 +56,8 @@ const state = {
   previewWidth: 640,
 };
 
+let activePanelFrame = 0;
+
 function clamp(value) {
   return Number.parseFloat(value).toFixed(2);
 }
@@ -112,7 +114,10 @@ function renderWeightControls(tool, preset) {
         <label class="stat-card flex flex-col gap-3">
           <div class="flex items-center justify-between gap-4">
             <span class="text-sm font-medium text-stone-100">${titleCase(key)}</span>
-            <span class="text-xs tracking-[0.18em] text-stone-400 uppercase">${clamp(value)}</span>
+            <span
+              class="text-xs tracking-[0.18em] text-stone-400 uppercase"
+              data-weight-display="${tool}:${key}"
+            >${clamp(value)}</span>
           </div>
           <input
             class="range-track w-full"
@@ -326,16 +331,9 @@ function renderMenu(result, preset) {
               The objective combines access cost from the entry point with a grouping penalty for semantically related commands placed far apart.
             </p>
           </div>
-          <div class="flex items-center gap-3">
-            <label class="text-xs uppercase tracking-[0.18em] text-stone-400" for="menu-mode">Layout mode</label>
-            <select
-              id="menu-mode"
-              class="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-stone-100"
-              data-action="menu-mode"
-            >
-              <option value="linear" ${state.menuMode === "linear" ? "selected" : ""}>Linear</option>
-              <option value="grid" ${state.menuMode === "grid" ? "selected" : ""}>Grid</option>
-            </select>
+          <div class="stat-card text-right">
+            <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Mode</div>
+            <div class="mt-2 text-lg font-semibold">${modeLabel}</div>
           </div>
         </div>
         <div
@@ -516,6 +514,69 @@ function renderResponsiveCanvas(placements) {
   `;
 }
 
+function renderExtraControls(tool, preset) {
+  if (tool === "menu") {
+    return `
+      <section class="solution-card">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="chip mb-3">Interactive Control</p>
+            <h3 class="text-xl font-semibold">Menu arrangement mode</h3>
+            <p class="mt-2 text-sm leading-6 text-stone-300">
+              Switch between a linear list and a compact command grid while keeping optimization live.
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="text-xs uppercase tracking-[0.18em] text-stone-400" for="menu-mode">Layout mode</label>
+            <select
+              id="menu-mode"
+              class="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-stone-100"
+              data-action="menu-mode"
+            >
+              <option value="linear" ${state.menuMode === "linear" ? "selected" : ""}>Linear</option>
+              <option value="grid" ${state.menuMode === "grid" ? "selected" : ""}>Grid</option>
+            </select>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  if (tool === "reverseOrc") {
+    return `
+      <section class="solution-card">
+        <label class="block">
+          <div class="mb-4 flex items-center justify-between gap-4">
+            <div>
+              <p class="chip mb-3">Interactive Control</p>
+              <h3 class="text-xl font-semibold">Responsive preview width</h3>
+              <p class="mt-2 text-sm leading-6 text-stone-300">
+                Drag the slider to update the inferred responsive regime in real time.
+              </p>
+            </div>
+            <div class="stat-card text-right">
+              <div class="text-xs uppercase tracking-[0.18em] text-stone-400">Viewport</div>
+              <div class="mt-2 text-2xl font-semibold" data-preview-display>${state.previewWidth}px</div>
+            </div>
+          </div>
+          <input
+            class="range-track w-full"
+            type="range"
+            min="360"
+            max="${preset.samples[0].width}"
+            step="10"
+            value="${state.previewWidth}"
+            data-action="preview-width"
+            aria-label="Responsive preview width"
+          />
+        </label>
+      </section>
+    `;
+  }
+
+  return "";
+}
+
 function renderLayout(result, preset) {
   return `
     <div class="grid gap-6 xl:grid-cols-[1fr_0.95fr]">
@@ -609,22 +670,6 @@ function renderReverseOrc(result, preset) {
               <div class="mt-2 text-2xl font-semibold">${state.previewWidth}px</div>
             </div>
           </div>
-          <label class="stat-card">
-            <div class="mb-3 flex items-center justify-between gap-4">
-              <span class="text-sm font-medium text-stone-100">Viewport preview</span>
-              <span class="text-xs uppercase tracking-[0.18em] text-stone-400">${result.activeRegime.mode}</span>
-            </div>
-            <input
-              class="range-track w-full"
-              type="range"
-              min="360"
-              max="${preset.samples[0].width}"
-              step="10"
-              value="${state.previewWidth}"
-              data-action="preview-width"
-              aria-label="Responsive preview width"
-            />
-          </label>
           ${renderResponsiveCanvas(result.predicted)}
           <div class="grid gap-4 md:grid-cols-3">
             <div class="stat-card">
@@ -804,7 +849,13 @@ function render() {
               </div>
             </section>
 
-            ${renderActivePanel(tool, preset, result)}
+            <div id="extra-controls">
+              ${renderExtraControls(tool, preset)}
+            </div>
+
+            <div id="active-panel">
+              ${renderActivePanel(tool, preset, result)}
+            </div>
           </div>
         </section>
       </section>
@@ -827,6 +878,26 @@ function render() {
   `;
 
   bindEvents();
+}
+
+function refreshActivePanel() {
+  const tool = state.activeTool;
+  const preset = currentPreset(tool);
+  const result = activeResult();
+  const activePanel = app.querySelector("#active-panel");
+  if (activePanel) {
+    activePanel.innerHTML = renderActivePanel(tool, preset, result);
+  }
+}
+
+function scheduleActivePanelRefresh() {
+  if (activePanelFrame) {
+    return;
+  }
+  activePanelFrame = requestAnimationFrame(() => {
+    activePanelFrame = 0;
+    refreshActivePanel();
+  });
 }
 
 function bindEvents() {
@@ -852,7 +923,11 @@ function bindEvents() {
       const tool = event.currentTarget.dataset.tool;
       const key = event.currentTarget.dataset.key;
       state.weights[tool][key] = Number(event.currentTarget.value);
-      render();
+      const display = app.querySelector(`[data-weight-display="${tool}:${key}"]`);
+      if (display) {
+        display.textContent = clamp(state.weights[tool][key]);
+      }
+      scheduleActivePanelRefresh();
     });
   });
 
@@ -860,7 +935,7 @@ function bindEvents() {
   if (menuMode) {
     menuMode.addEventListener("change", (event) => {
       state.menuMode = event.currentTarget.value;
-      render();
+      refreshActivePanel();
     });
   }
 
@@ -868,7 +943,11 @@ function bindEvents() {
   if (previewWidth) {
     previewWidth.addEventListener("input", (event) => {
       state.previewWidth = Number(event.currentTarget.value);
-      render();
+      const display = app.querySelector("[data-preview-display]");
+      if (display) {
+        display.textContent = `${state.previewWidth}px`;
+      }
+      scheduleActivePanelRefresh();
     });
   }
 }
